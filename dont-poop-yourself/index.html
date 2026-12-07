@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Don't Poop Yourself!</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E🚽%3C/text%3E%3C/svg%3E" />
+    <style>
+      :root { --ink: #3a2a1e; --cream: #fff6e5; --gold: #ffd23f; --brown: #7a4a21; }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; min-height: 100%; }
+      body {
+        font-family: "Trebuchet MS", system-ui, -apple-system, sans-serif;
+        color: var(--ink);
+        background: radial-gradient(circle at 50% 0%, #ffe9b8 0%, #f5c77e 55%, #d9975a 100%) fixed;
+        min-height: 100dvh;
+      }
+      button { font: inherit; cursor: pointer; color: var(--ink); }
+      [hidden] { display: none !important; }
+      main { width: min(960px, 100% - 16px, (100dvh - 250px) * 16 / 9); min-width: min(100% - 16px, 520px); margin: 0 auto; padding: 8px 0 16px; }
+      .top { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+      .top h1 { flex: 1; margin: 0; font-family: "Arial Black", Impact, system-ui, sans-serif; font-size: clamp(18px, 3.4vw, 28px); color: #fff; -webkit-text-stroke: 2px var(--ink); paint-order: stroke fill; text-shadow: 0 3px 0 var(--ink); }
+      .pill { border: 3px solid var(--ink); border-radius: 999px; background: #fff; padding: 4px 12px; font-weight: 800; box-shadow: 0 3px 0 var(--ink); }
+      .pill:active, .btn:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
+      .stage { position: relative; border: 4px solid var(--ink); border-radius: 18px; overflow: hidden; box-shadow: 0 6px 0 var(--ink); background: #222; }
+      canvas { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; }
+      .gut { display: flex; align-items: center; gap: 8px; margin: 12px 0 8px; }
+      #gutFace { font-size: 26px; width: 34px; text-align: center; }
+      .bar { flex: 1; height: 22px; border: 3px solid var(--ink); border-radius: 999px; background: #fff; overflow: hidden; position: relative; }
+      .bar.throb { animation: throb 0.5s ease-in-out infinite; }
+      @keyframes throb { 50% { transform: scale(1.02, 1.15); } }
+      #gutFill { height: 100%; width: 0; border-radius: 999px; transition: background 0.4s; }
+      #gutLabel { font-weight: 900; font-size: 13px; letter-spacing: 1px; min-width: 110px; text-align: right; }
+      #log { height: 132px; overflow-y: auto; background: var(--cream); border: 3px solid var(--ink); border-radius: 14px; padding: 8px 12px; font-size: 16px; line-height: 1.35; }
+      #log p { margin: 0 0 5px; }
+      #log p.me { color: #2b6cb0; font-weight: 700; font-family: ui-monospace, Menlo, Consolas, monospace; }
+      #log p.end { font-weight: 900; color: #c0392b; letter-spacing: 1px; }
+      form { display: flex; gap: 8px; margin-top: 8px; align-items: center; }
+      .prompt { font-family: ui-monospace, Menlo, monospace; font-weight: 900; font-size: 22px; }
+      #cmd { flex: 1; min-width: 0; font: 700 18px ui-monospace, Menlo, Consolas, monospace; padding: 10px 12px; border: 3px solid var(--ink); border-radius: 12px; background: #fff; color: var(--ink); outline: none; }
+      #cmd:focus { box-shadow: 0 0 0 4px rgba(255, 210, 63, 0.7); }
+      .btn { border: 3px solid var(--ink); border-radius: 12px; box-shadow: 0 4px 0 var(--ink); background: var(--gold); padding: 9px 16px; font-weight: 900; font-size: 17px; }
+      .btn.ghost { background: #fff; }
+      .overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 3%; background: rgba(40, 25, 10, 0.55); }
+      .card { background: var(--cream); border: 4px solid var(--ink); border-radius: 20px; box-shadow: 0 6px 0 var(--ink); padding: clamp(12px, 3vw, 26px); text-align: center; max-width: 620px; width: 100%; max-height: 100%; overflow-y: auto; }
+      .logo { margin: 0; font-family: "Arial Black", Impact, system-ui, sans-serif; font-size: clamp(26px, 6.2vw, 56px); line-height: 1.02; color: #fff; -webkit-text-stroke: 3px var(--ink); paint-order: stroke fill; text-shadow: 0 5px 0 var(--ink); transform: rotate(-2deg); }
+      .bob { display: inline-block; animation: bob 0.9s ease-in-out infinite; -webkit-text-stroke: 0; }
+      @keyframes bob { 50% { transform: translateY(-8px) rotate(8deg); } }
+      .card p { margin: 10px 0; font-size: clamp(14px, 2vw, 17px); }
+      .eg { font-family: ui-monospace, Menlo, monospace; background: #fff; border: 2px dashed #c9a46a; border-radius: 8px; padding: 1px 6px; white-space: nowrap; }
+      .row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 12px; }
+      #e-emoji { font-size: clamp(40px, 8vw, 66px); line-height: 1; }
+      .kind { display: inline-block; margin-top: 4px; font-weight: 900; font-size: 13px; letter-spacing: 2px; padding: 3px 10px; border-radius: 999px; color: #fff; }
+      .kind.good { background: #2e9e5b; } .kind.meh { background: #d4a017; } .kind.bad { background: #8b5a2b; } .kind.weird { background: #8e44ad; }
+      #e-title { margin: 6px 0 0; font-family: "Arial Black", Impact, sans-serif; font-size: clamp(22px, 4.4vw, 36px); }
+      #e-new { display: inline-block; background: #ff4f6d; color: #fff; font-weight: 900; border-radius: 8px; padding: 2px 8px; font-size: 13px; transform: rotate(-4deg); }
+      #e-extra { font-weight: 800; color: #2e7d4f; }
+      #e-count { font-weight: 800; opacity: 0.75; }
+      .modal { position: fixed; inset: 0; background: rgba(40, 25, 10, 0.6); display: flex; align-items: center; justify-content: center; padding: 12px; z-index: 10; }
+      .modal .card { max-width: 860px; max-height: 92dvh; }
+      .modal h2 { margin: 0 0 4px; font-family: "Arial Black", Impact, sans-serif; }
+      #g-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-top: 12px; text-align: center; }
+      .tile { border: 3px solid var(--ink); border-radius: 12px; padding: 8px; background: #fff; }
+      .tile .te { font-size: 30px; }
+      .tile .tt { font-weight: 900; font-size: 14px; margin-top: 2px; }
+      .tile .th { font-size: 12px; opacity: 0.8; margin-top: 3px; }
+      .tile.locked { background: #eee3cf; border-style: dashed; }
+      .tile.good { background: #d9f7e3; } .tile.meh { background: #fff1c2; } .tile.bad { background: #f1dcc6; } .tile.weird { background: #eedcf7; }
+      @media (max-width: 600px) {
+        #log { height: 110px; font-size: 15px; }
+        .gut { margin-top: 8px; }
+        #gutLabel { display: none; }
+        .card p.small { display: none; }
+      }
+      @media (max-width: 760px) {
+        .overlay { position: fixed; z-index: 9; padding: 12px; }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="top">
+        <h1>Don't Poop Yourself!</h1>
+        <button id="trophy" class="pill" title="Endings found">🏆 0/0</button>
+        <button id="mute" class="pill" title="Sound on/off">🔊</button>
+      </div>
+      <div class="stage">
+        <canvas id="c" width="960" height="540"></canvas>
+        <div id="title" class="overlay">
+          <div class="card">
+            <h2 class="logo">Don't Poop<br />Yourself! <span class="bob">💩</span></h2>
+            <p><b>Taco Tuesday was a mistake.</b> You have about a minute and a half to get to the toilet.</p>
+            <p>Type what you want to do, like <span class="eg">stand up</span> or <span class="eg">open door</span>, and press Enter.</p>
+            <p class="small">There's more than one way this can end. Some are good. Most are not. A few are VERY weird. Can you find them all?</p>
+            <div class="row">
+              <button id="startBtn" class="btn">Let's GO! 🚽</button>
+              <button id="t-gallery" class="btn ghost">🏆 Endings</button>
+            </div>
+          </div>
+        </div>
+        <div id="ending" class="overlay" hidden>
+          <div class="card">
+            <div id="e-emoji">💩</div>
+            <div><span id="e-kind" class="kind">OOPS</span> <span id="e-new">NEW!</span></div>
+            <h2 id="e-title"></h2>
+            <p id="e-text"></p>
+            <p id="e-extra"></p>
+            <p id="e-count"></p>
+            <div class="row">
+              <button id="again" class="btn">Try again ↻</button>
+              <button id="e-gallery" class="btn ghost">🏆 Endings</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="gut">
+        <span id="gutFace">🙂</span>
+        <div class="bar"><div id="gutFill"></div></div>
+        <span id="gutLabel">GUT PRESSURE</span>
+      </div>
+      <div id="log" aria-live="polite"></div>
+      <form id="form" autocomplete="off">
+        <span class="prompt">&gt;</span>
+        <input id="cmd" type="text" placeholder="What do you do?" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" maxlength="80" />
+        <button class="btn" type="submit">Do it!</button>
+        <button id="hintBtn" class="btn ghost" type="button" title="Hint">💡</button>
+      </form>
+    </main>
+    <div id="gallery" class="modal" hidden>
+      <div class="card">
+        <h2>🏆 Endings</h2>
+        <div id="g-sum"></div>
+        <div id="g-grid"></div>
+        <div class="row"><button id="g-close" class="btn">Close</button></div>
+      </div>
+    </div>
+    <script type="module" src="./game.js"></script>
+  </body>
+</html>

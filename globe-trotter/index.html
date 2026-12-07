@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Globe Trotter</title>
+    <style>
+      :root {
+        --ink: #1d2333;
+        --sea: #8fd3f4;
+        --land: #f3ead3;
+        --country: #fff7e0;
+        --target: #ff4f6d;
+        --got: #7bd389;
+        --gaveup: #b8b8c8;
+        --accent: #ffd23f;
+        --card: #ffffff;
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; }
+      body {
+        font-family: "Trebuchet MS", system-ui, -apple-system, sans-serif;
+        color: var(--ink);
+        background: linear-gradient(160deg, #3a86ff 0%, #4cc9f0 60%, #90e0ef 100%);
+        min-height: 100dvh;
+      }
+      h1 { font-family: "Arial Black", Impact, system-ui, sans-serif; margin: 0; letter-spacing: 1px; }
+      button { font: inherit; cursor: pointer; }
+      .screen { max-width: 1100px; margin: 0 auto; padding: 14px; }
+      .chunky {
+        border: 3px solid var(--ink);
+        border-radius: 16px;
+        box-shadow: 0 5px 0 var(--ink);
+      }
+      .btn {
+        border: 3px solid var(--ink);
+        border-radius: 14px;
+        box-shadow: 0 4px 0 var(--ink);
+        background: var(--accent);
+        padding: 10px 18px;
+        font-weight: 800;
+        font-size: 18px;
+        color: var(--ink);
+      }
+      .btn:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
+      .btn.ghost { background: #fff; }
+      .mute { position: fixed; bottom: 12px; right: 12px; background: rgba(255, 255, 255, 0.85); border: 2px solid var(--ink); border-radius: 50%; width: 40px; height: 40px; font-size: 18px; z-index: 5; }
+
+      /* ---------- home */
+      #home { text-align: center; padding-top: 28px; }
+      .logo {
+        font-size: clamp(40px, 9vw, 84px);
+        color: #fff;
+        -webkit-text-stroke: 3px var(--ink);
+        paint-order: stroke fill;
+        text-shadow: 0 6px 0 var(--ink);
+        transform: rotate(-3deg);
+      }
+      .logo .globe { display: inline-block; animation: spin 6s linear infinite; -webkit-text-stroke: 0; }
+      @keyframes spin { to { transform: rotate(360deg); } }
+      .tagline { color: #fff; font-size: 19px; font-weight: 700; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.25); margin: 10px 0 6px; }
+      #streak { display: inline-block; background: #fff; padding: 6px 14px; margin: 8px 0 18px; font-weight: 800; }
+      #regions { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; max-width: 900px; margin: 0 auto; }
+      .region {
+        background: var(--card);
+        border: 3px solid var(--ink);
+        border-radius: 18px;
+        box-shadow: 0 5px 0 var(--ink);
+        padding: 14px 10px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 4px;
+        transition: transform 0.1s;
+      }
+      .region:hover:not(:disabled) { transform: translateY(-3px) rotate(-1deg); background: #fffbe6; }
+      .region:disabled { opacity: 0.45; cursor: not-allowed; }
+      .region .emoji { font-size: 42px; }
+      .region .rname { font-weight: 900; font-size: 20px; }
+      .region .count { font-size: 14px; color: #555; font-weight: 700; }
+      #home-note { color: #fff; font-weight: 700; margin-top: 18px; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.25); }
+      .rules { max-width: 640px; margin: 18px auto 0; background: rgba(255, 255, 255, 0.92); padding: 12px 16px; text-align: left; font-size: 15px; line-height: 1.5; }
+      .rules b { color: #d6304e; }
+
+      /* ---------- game */
+      #game header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; color: #fff; }
+      #game header h1 { font-size: 22px; -webkit-text-stroke: 1.5px var(--ink); paint-order: stroke fill; }
+      #home-btn { padding: 6px 12px; font-size: 15px; }
+      .pill { background: #fff; color: var(--ink); border: 3px solid var(--ink); border-radius: 999px; padding: 4px 12px; font-weight: 800; }
+      .grow { flex: 1; }
+      .barwrap { flex-basis: 100%; height: 10px; background: rgba(255, 255, 255, 0.5); border-radius: 6px; overflow: hidden; border: 2px solid var(--ink); }
+      #bar { height: 100%; background: var(--got); width: 0; transition: width 0.4s; }
+      .mapwrap { position: relative; background: var(--sea); overflow: hidden; }
+      #map { display: block; width: 100%; height: min(58dvh, 620px); }
+      .sea { fill: var(--sea); }
+      .land { fill: var(--land); stroke: #c9bfa5; stroke-width: 0.6; vector-effect: non-scaling-stroke; }
+      .country { fill: var(--country); stroke: #8a8270; stroke-width: 0.8; vector-effect: non-scaling-stroke; transition: fill 0.3s; }
+      .dot { fill: var(--country); stroke: #8a8270; stroke-width: 1; vector-effect: non-scaling-stroke; }
+      .got { fill: var(--got); }
+      .gaveup { fill: var(--gaveup); }
+      .target { fill: var(--target); stroke: var(--ink); stroke-width: 1.6; animation: glow 1.2s ease-in-out infinite alternate; }
+      @keyframes glow { from { fill: #ff4f6d; } to { fill: #ff8fa3; } }
+      .flash { animation: flash 0.4s 4 alternate; }
+      @keyframes flash { from { fill: #ff9f1c; } to { fill: #ffd23f; } }
+      .ring { fill: none; stroke: var(--target); stroke-width: 3; vector-effect: non-scaling-stroke; transform-box: fill-box; transform-origin: center; animation: pulse 1.4s ease-out infinite; pointer-events: none; }
+      @keyframes pulse { from { transform: scale(0.7); opacity: 1; } to { transform: scale(1.4); opacity: 0; } }
+      #inset { position: absolute; right: 10px; top: 10px; width: min(34%, 260px); aspect-ratio: 1.4; background: var(--sea); border-radius: 12px; overflow: hidden; }
+      #inset svg { width: 100%; height: 100%; display: block; }
+      #inset .tag { position: absolute; left: 6px; bottom: 4px; font-size: 12px; font-weight: 800; background: rgba(255, 255, 255, 0.85); border-radius: 6px; padding: 0 5px; }
+      .panel { display: flex; gap: 14px; align-items: flex-end; margin-top: 12px; background: #fff; padding: 12px; }
+      #hero { flex: none; width: 70px; height: 96px; }
+      .guessarea { flex: 1; min-width: 0; }
+      #guess-form { display: flex; gap: 8px; }
+      #guess {
+        flex: 1;
+        min-width: 0;
+        font: inherit;
+        font-size: 22px;
+        font-weight: 700;
+        padding: 10px 14px;
+        border: 3px solid var(--ink);
+        border-radius: 14px;
+        outline: none;
+      }
+      #guess:focus { box-shadow: 0 0 0 4px rgba(255, 210, 63, 0.7); }
+      #feedback { min-height: 26px; margin-top: 8px; font-weight: 800; font-size: 17px; }
+      #feedback.bad { color: #d6304e; }
+      #feedback.warn { color: #b26b00; }
+      #wrong { list-style: none; padding: 0; margin: 6px 0 0; display: flex; flex-wrap: wrap; gap: 6px; }
+      #wrong li { background: #ffe1e6; border: 2px solid #d6304e; border-radius: 999px; padding: 1px 10px; font-size: 14px; font-weight: 700; text-decoration: line-through; }
+      #giveup { margin-top: 8px; background: #fff; font-size: 15px; padding: 6px 14px; }
+      .shake { animation: shake 0.45s; }
+      @keyframes shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-12px) rotate(-1deg); } 40% { transform: translateX(10px) rotate(1deg); } 60% { transform: translateX(-8px); } 80% { transform: translateX(6px); } }
+
+      /* ---------- reveal */
+      #reveal { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(20, 30, 60, 0.55); z-index: 10; padding: 16px; }
+      #reveal[hidden] { display: none; }
+      .card { background: #fff; padding: 22px 26px; text-align: center; width: min(420px, 100%); animation: pop 0.35s cubic-bezier(0.2, 1.6, 0.4, 1); }
+      @keyframes pop { from { transform: scale(0.5) rotate(-6deg); opacity: 0; } }
+      #reveal-label { font-family: "Arial Black", Impact, sans-serif; font-size: 30px; color: #2b9348; }
+      #reveal-label.great { color: #ff4f6d; animation: wiggle 0.5s 3; }
+      #reveal-label.sad { color: #666; }
+      @keyframes wiggle { 50% { transform: rotate(-4deg) scale(1.1); } }
+      #reveal-flag { width: 100%; max-width: 300px; aspect-ratio: 4 / 3; object-fit: cover; border: 3px solid var(--ink); border-radius: 8px; margin: 12px 0 8px; box-shadow: 0 5px 0 var(--ink); animation: wave 2.4s ease-in-out infinite; }
+      @keyframes wave { 50% { transform: perspective(500px) rotateY(10deg) rotateZ(1deg); } }
+      #reveal-name { font-size: 30px; font-weight: 900; }
+      #reveal-points { font-weight: 800; color: #555; margin: 4px 0 14px; }
+
+      /* ---------- results */
+      #results { text-align: center; padding-top: 24px; }
+      #results .card { width: min(560px, 100%); margin: 0 auto; animation: none; }
+      #res-score { font-family: "Arial Black", Impact, sans-serif; font-size: 84px; line-height: 1; color: #3a86ff; -webkit-text-stroke: 2px var(--ink); paint-order: stroke fill; }
+      #res-streak { font-size: 22px; font-weight: 900; margin: 6px 0; }
+      #share-preview { white-space: pre-wrap; text-align: left; background: #f4f7fb; border: 2px dashed #9aa5b8; border-radius: 10px; padding: 10px; font-size: 14px; user-select: text; margin: 12px 0; }
+      #countdown { font-weight: 800; color: #555; margin-top: 12px; }
+      #res-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; max-width: 900px; margin: 18px auto; }
+      .cell { background: #fff; border: 2px solid var(--ink); border-radius: 10px; padding: 6px; display: grid; grid-template-columns: 40px 1fr auto; align-items: center; gap: 6px; text-align: left; font-size: 13px; font-weight: 700; }
+      .cell img { width: 40px; aspect-ratio: 4 / 3; object-fit: cover; border: 1px solid #999; border-radius: 3px; }
+      .cell .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .cell .s { background: #eee; border-radius: 6px; padding: 0 6px; }
+      .cell.first .s { background: var(--got); }
+      .cell.gaveup { opacity: 0.7; }
+      #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 10px 18px; border-radius: 999px; font-weight: 800; z-index: 20; }
+      #fx { position: fixed; inset: 0; pointer-events: none; z-index: 15; }
+      footer { text-align: center; color: rgba(255, 255, 255, 0.85); font-size: 12px; padding: 18px 10px 24px; }
+      footer a { color: #fff; }
+      @media (max-width: 640px) {
+        #map { height: 46dvh; }
+        .panel { padding: 8px; gap: 8px; }
+        #hero { width: 52px; height: 72px; }
+        #guess { font-size: 18px; }
+        #inset { width: 40%; }
+      }
+    </style>
+  </head>
+  <body>
+    <button class="mute" title="Sound on/off">🔊</button>
+
+    <section id="home" class="screen">
+      <h1 class="logo"><span class="globe">🌍</span> Globe Trotter</h1>
+      <p class="tagline">Name every country on the map. Fewest guesses wins!</p>
+      <div id="streak" class="chunky"></div>
+      <div id="regions"></div>
+      <p id="home-note"></p>
+      <div class="rules chunky">
+        <b>How to play:</b> a country lights up <b>red</b> on the map. Type its name! Getting it first try scores 0,
+        and every wrong guess adds a point, so <b>lower is better</b>, like golf. Stuck? You can give up any time
+        to see the answer for <b>5 points</b>. Finish the whole region to get your score and keep your 🔥 streak going.
+      </div>
+    </section>
+
+    <section id="game" class="screen" hidden>
+      <header>
+        <button id="home-btn" class="btn ghost">← Home</button>
+        <h1 id="region-name"></h1>
+        <span class="grow"></span>
+        <span class="pill">🗺️ <span id="progress"></span></span>
+        <span class="pill">Score <span id="score">0</span></span>
+        <div class="barwrap"><div id="bar"></div></div>
+      </header>
+      <div class="mapwrap chunky">
+        <svg id="map" role="img" aria-label="Map with the mystery country in red"></svg>
+        <div id="inset" class="chunky"><svg aria-hidden="true"></svg><span class="tag">🔍 Zoom</span></div>
+      </div>
+      <div class="panel chunky">
+        <canvas id="hero" width="140" height="192"></canvas>
+        <div class="guessarea">
+          <form id="guess-form" autocomplete="off">
+            <input id="guess" placeholder="Which country is red?" autocomplete="off" autocapitalize="words" autocorrect="off" spellcheck="false" enterkeyhint="go" />
+            <button class="btn" type="submit">Guess!</button>
+          </form>
+          <div id="feedback"></div>
+          <ul id="wrong"></ul>
+          <button id="giveup" class="btn" hidden>🏳️ Give up (+5)</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="results" class="screen" hidden>
+      <div class="card chunky">
+        <h1>🏁 Trip complete!</h1>
+        <p id="res-region"></p>
+        <div id="res-score"></div>
+        <div>points · 0 is perfect</div>
+        <p id="res-stats"></p>
+        <div id="res-streak"></div>
+        <div id="share-preview"></div>
+        <button id="share" class="btn">📤 Share my score</button>
+        <button id="res-home" class="btn ghost">Home</button>
+        <div id="countdown"></div>
+      </div>
+      <div id="res-grid"></div>
+    </section>
+
+    <div id="reveal" hidden>
+      <div class="card chunky">
+        <div id="reveal-label"></div>
+        <img id="reveal-flag" alt="" />
+        <div id="reveal-name"></div>
+        <div id="reveal-points"></div>
+        <button id="next" class="btn">Next country →</button>
+      </div>
+    </div>
+    <div id="toast" hidden></div>
+    <canvas id="fx"></canvas>
+
+    <footer>
+      Map data: <a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener">Natural Earth</a> ·
+      Country data: <a href="https://github.com/mledoze/countries" target="_blank" rel="noopener">mledoze/countries</a> (ODbL) ·
+      Flags: <a href="https://github.com/lipis/flag-icons" target="_blank" rel="noopener">flag-icons</a> (MIT)
+    </footer>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>
