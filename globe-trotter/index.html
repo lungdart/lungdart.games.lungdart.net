@@ -17,6 +17,7 @@
         --card: #ffffff;
       }
       * { box-sizing: border-box; }
+      [hidden] { display: none !important; }
       html, body { margin: 0; height: 100%; }
       body {
         font-family: "Trebuchet MS", system-ui, -apple-system, sans-serif;
@@ -78,6 +79,14 @@
       .region .emoji { font-size: 42px; }
       .region .rname { font-weight: 900; font-size: 20px; }
       .region .count { font-size: 14px; color: #555; font-weight: 700; }
+      #modes { display: inline-flex; gap: 6px; background: rgba(255, 255, 255, 0.35); padding: 6px; border-radius: 999px; margin: 4px 0 6px; flex-wrap: wrap; justify-content: center; }
+      #modes button { border: 3px solid var(--ink); border-radius: 999px; background: #fff; padding: 6px 14px; font-weight: 900; font-size: 16px; color: var(--ink); }
+      #modes button.on { background: var(--accent); box-shadow: 0 3px 0 var(--ink); }
+      #pcount { display: inline-block; min-width: 22px; background: #ff4f6d; color: #fff; border-radius: 999px; padding: 0 6px; font-size: 13px; }
+      #practice-home { max-width: 900px; margin: 0 auto; }
+      #practice-note { color: #fff; font-weight: 800; font-size: 18px; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.25); }
+      #practice-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 14px 0; }
+      #practice-list .cell { grid-template-columns: 40px 1fr; }
       #home-note { color: #fff; font-weight: 700; margin-top: 18px; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.25); }
       .rules { max-width: 640px; margin: 18px auto 0; background: rgba(255, 255, 255, 0.92); padding: 12px 16px; text-align: left; font-size: 15px; line-height: 1.5; }
       .rules b { color: #d6304e; }
@@ -88,6 +97,18 @@
       #home-btn { padding: 6px 12px; font-size: 15px; }
       .pill { background: #fff; color: var(--ink); border: 3px solid var(--ink); border-radius: 999px; padding: 4px 12px; font-weight: 800; }
       .grow { flex: 1; }
+      #flagwrap { display: grid; place-items: center; background: var(--sea); height: min(58dvh, 620px); }
+      #big-flag { height: min(40dvh, 420px); width: auto; max-width: 88%; aspect-ratio: 4 / 3; object-fit: contain; border: 4px solid var(--ink); border-radius: 10px; box-shadow: 0 6px 0 var(--ink); background: #fff; animation: wave 2.4s ease-in-out infinite; }
+      .pick #map { cursor: crosshair; }
+      .pick .country:hover, .pick .dot:hover { fill: #ffe08a; }
+      #ptask { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+      #ptask-flag { width: 72px; aspect-ratio: 4 / 3; object-fit: cover; border: 2px solid var(--ink); border-radius: 5px; }
+      #ptask-name { font-size: 26px; font-weight: 900; }
+      #ptask .q { font-weight: 800; color: #555; }
+      #pnext { padding: 6px 14px; font-size: 16px; }
+      #feedback.good { color: #2b9348; }
+      #wrong li img { height: 14px; aspect-ratio: 4 / 3; object-fit: cover; vertical-align: -2px; margin-right: 5px; border: 1px solid #999; border-radius: 2px; }
+      #skip { margin-top: 8px; margin-left: 6px; background: #fff; font-size: 15px; padding: 6px 14px; }
       .barwrap { flex-basis: 100%; height: 10px; background: rgba(255, 255, 255, 0.5); border-radius: 6px; overflow: hidden; border: 2px solid var(--ink); }
       #bar { height: 100%; background: var(--got); width: 0; transition: width 0.4s; }
       .mapwrap { position: relative; background: var(--sea); overflow: hidden; }
@@ -178,14 +199,36 @@
 
     <section id="home" class="screen">
       <h1 class="logo"><span class="globe">🌍</span> Globe Trotter</h1>
-      <p class="tagline">Name every country on the map. Fewest guesses wins!</p>
+      <p class="tagline">Name every country on the map, or every flag. Fewest guesses wins!</p>
+      <div id="modes">
+        <button data-mode="map">🗺️ Map</button>
+        <button data-mode="flag">🚩 Flags</button>
+        <button data-mode="practice">🎯 Practice <span id="pcount">0</span></button>
+      </div>
+      <br />
       <div id="streak" class="chunky"></div>
       <div id="regions"></div>
+      <div id="practice-home" hidden>
+        <p id="practice-note"></p>
+        <button id="practice-start" class="btn">Practice →</button>
+        <div id="practice-list"></div>
+      </div>
       <p id="home-note"></p>
-      <div class="rules chunky">
+      <div id="rules-map" class="rules chunky">
         <b>How to play:</b> a country lights up <b>red</b> on the map. Type its name! Getting it first try scores 0,
-        and every wrong guess adds a point, so <b>lower is better</b>, like golf. Stuck? You can give up any time
-        to see the answer for <b>5 points</b>. Finish the whole region to get your score and keep your 🔥 streak going.
+        and every wrong guess adds a point, so <b>lower is better</b>, like golf. Stuck? <b>Skip</b> it for 1 point and
+        it comes back at the end, or give up to see the answer for <b>5 points</b>. Finish the whole region to get your
+        score and keep your 🔥 streak going.
+      </div>
+      <div id="rules-flag" class="rules chunky" hidden>
+        <b>Flags:</b> no map this time, just a <b>flag</b>. Type the country it belongs to! Same scoring: first try is 0,
+        each wrong guess is +1, a <b>skip</b> is +1 (it comes back at the end) and giving up is <b>+5</b>.
+        Flags has its own trip and 🔥 streak each day.
+      </div>
+      <div id="rules-practice" class="rules chunky" hidden>
+        <b>Practice:</b> every country you miss in Map or Flags lands here. You'll see its <b>name and flag</b>.
+        Click it on the map, and you get <b>one try</b>. Right clears it off your list. Wrong shows you where it is, and it
+        comes back later. Keep going until you get every one right!
       </div>
     </section>
 
@@ -195,16 +238,22 @@
         <h1 id="region-name"></h1>
         <span class="grow"></span>
         <span class="pill">🗺️ <span id="progress"></span></span>
-        <span class="pill">Score <span id="score">0</span></span>
+        <span class="pill"><span id="score-label">Score</span> <span id="score">0</span></span>
         <div class="barwrap"><div id="bar"></div></div>
       </header>
       <div class="mapwrap chunky">
         <svg id="map" role="img" aria-label="Map with the mystery country in red"></svg>
         <div id="inset" class="chunky"><svg aria-hidden="true"></svg><span class="tag">🔍 Zoom</span></div>
       </div>
+      <div id="flagwrap" class="chunky" hidden><img id="big-flag" alt="Mystery flag" /></div>
       <div class="panel chunky">
         <canvas id="hero" width="140" height="192"></canvas>
         <div class="guessarea">
+          <div id="ptask" hidden>
+            <img id="ptask-flag" alt="" />
+            <div><div class="q">Find this country:</div><div id="ptask-name"></div></div>
+            <button id="pnext" class="btn" hidden>Next →</button>
+          </div>
           <form id="guess-form" autocomplete="off">
             <input id="guess" placeholder="Which country is red?" autocomplete="off" autocapitalize="words" autocorrect="off" spellcheck="false" enterkeyhint="go" />
             <button class="btn" type="submit">Guess!</button>
@@ -212,6 +261,7 @@
           <div id="feedback"></div>
           <ul id="wrong"></ul>
           <button id="giveup" class="btn" hidden>🏳️ Give up (+5)</button>
+          <button id="skip" class="btn" hidden>⏭️ Skip (+1)</button>
         </div>
       </div>
     </section>

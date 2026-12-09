@@ -40,7 +40,7 @@ export class GeoMap {
     for (const c of data.countries) {
       const inRegion = regionName === "World" || c.region === regionName;
       if (c.shape.length) {
-        const p = el("path", { d: this.pathD(c.shape), class: inRegion ? "country" : "land" });
+        const p = el("path", { d: this.pathD(c.shape), class: inRegion ? "country" : "land", "data-id": c.id });
         g.appendChild(p);
         this.paths.set(c.id, p);
       }
@@ -51,7 +51,7 @@ export class GeoMap {
       const inRegion = regionName === "World" || c.region === regionName;
       if (!inRegion || !c.small) continue;
       const [x, y] = this.xy(c.lon, c.lat);
-      const d = el("circle", { cx: x, cy: y, r, class: "dot" });
+      const d = el("circle", { cx: x, cy: y, r, class: "dot", "data-id": c.id });
       g.appendChild(d);
       this.dots.set(c.id, d);
     }

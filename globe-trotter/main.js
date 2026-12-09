@@ -1,9 +1,11 @@
-// Globe Trotter: name every country in a region. Fewest guesses wins. One trip a day.
+// Globe Trotter: name every country in a region. Fewest guesses wins. One trip a day per mode.
+// Modes: "map" (name the red country), "flag" (name the flag), "practice" (click the countries you missed).
 import { GeoMap, REGIONS } from "./map.js";
 import { buildIndex, check } from "./match.js";
 import * as sfx from "./sound.js";
 
-const GIVE_UP_AFTER = 0, GIVE_UP_COST = 5;
+const GIVE_UP_AFTER = 0, GIVE_UP_COST = 5, SKIP_COST = 1;
+const TRIP_MODES = ["map", "flag"];
 const KEY = "globe-trotter-v1";
 const $ = (s) => document.querySelector(s);
 const params = new URLSearchParams(location.search);
@@ -33,28 +35,53 @@ function seeded(str) {
 }
 
 // ------------------------------------------------------------------ state
-let DATA, FLAGS, INDEX, BY_ID;
+let DATA, FLAGS, INDEX, BY_ID, BY_NAME;
 let store = load();
 let map = null, inset = null;
 let busy = false;
 
 function load() {
+  let s = {};
   try {
-    const s = JSON.parse(localStorage.getItem(KEY)) || {};
-    if (s.trip && s.trip.day !== today()) s.trip = null;
-    return { streak: 0, lastDone: null, ...s };
-  } catch {
-    return { streak: 0, lastDone: null, trip: null };
+    s = JSON.parse(localStorage.getItem(KEY)) || {};
+  } catch {}
+  // Older saves kept one map-mode trip at the top level.
+  const modes = s.modes || { map: { streak: s.streak || 0, lastDone: s.lastDone || null, trip: s.trip || null } };
+  for (const k of TRIP_MODES) {
+    modes[k] = { streak: 0, lastDone: null, trip: null, ...modes[k] };
+    if (modes[k].trip && modes[k].trip.day !== today()) modes[k].trip = null;
   }
+  let missed = s.missed;
+  if (!missed) {
+    // First run with practice mode: start the list from today's misses.
+    const set = new Set();
+    for (const k of TRIP_MODES) {
+      const t = modes[k].trip;
+      if (!t) continue;
+      for (const r of t.results) if (r.gaveUp || r.tries) set.add(r.id);
+      if (!t.done && t.cur.wrong.length) set.add(t.order[t.idx]);
+    }
+    missed = [...set];
+  }
+  return { modes, missed, practice: s.practice || null, mode: s.mode || "map" };
 }
 const save = () => localStorage.setItem(KEY, JSON.stringify(store));
-const currentStreak = () => (store.lastDone === today() || store.lastDone === yesterday() ? store.streak : 0);
-const trip = () => store.trip;
+const M = () => store.modes[store.mode];
+const currentStreak = () => (M().lastDone === today() || M().lastDone === yesterday() ? M().streak : 0);
+const trip = () => M().trip;
 const current = () => BY_ID.get(trip().order[trip().idx]);
-// Points for one country: 0 for a first try, +1 per wrong guess, a flat GIVE_UP_COST for giving up.
-// Worked out from what was saved (not a stored total), so older saved trips score the same way.
-const pointsFor = (r) => (r.gaveUp ? GIVE_UP_COST : r.tries);
-const totalScore = (t) => t.results.reduce((a, r) => a + pointsFor(r), 0) + (t.done ? 0 : t.cur.wrong.length);
+const addMissed = (id) => {
+  if (!store.missed.includes(id)) store.missed.push(id);
+};
+// Points for one country: 0 for a first try, +1 per wrong guess, a flat GIVE_UP_COST for giving up,
+// +SKIP_COST each time it was skipped. Worked out from what was saved, so older saved trips score the same way.
+const pointsFor = (r) => (r.gaveUp ? GIVE_UP_COST : r.tries) + (r.skips || 0) * SKIP_COST;
+const pendingPoints = (c) => c.wrong.length + (c.skips || 0) * SKIP_COST;
+const totalScore = (t) =>
+  t.results.reduce((a, r) => a + pointsFor(r), 0) +
+  (t.done ? 0 : pendingPoints(t.cur)) +
+  Object.values(t.carry || {}).reduce((a, c) => a + pendingPoints(c), 0);
+const regionTitle = (r) => `${REGIONS[r].emoji} ${r === "World" ? "The Whole World" : r}`;
 
 function show(id) {
   for (const s of document.querySelectorAll(".screen")) s.hidden = s.id !== id;
@@ -63,6 +90,17 @@ function show(id) {
 // ------------------------------------------------------------------- home
 function renderHome() {
   show("home");
+  practiceToken++;
+  busy = false;
+  $("#reveal").hidden = true;
+  for (const b of document.querySelectorAll("#modes button")) b.classList.toggle("on", b.dataset.mode === store.mode);
+  $("#pcount").textContent = store.missed.length;
+  for (const m of ["map", "flag", "practice"]) $("#rules-" + m).hidden = store.mode !== m;
+  const practice = store.mode === "practice";
+  $("#regions").hidden = practice;
+  $("#streak").hidden = practice;
+  $("#practice-home").hidden = !practice;
+  if (practice) return renderPracticeHome();
   const t = trip();
   const box = $("#regions");
   box.innerHTML = "";
@@ -88,35 +126,55 @@ function renderHome() {
   }
   $("#home-note").textContent = t
     ? t.done
-      ? "You've finished today's trip. Come back tomorrow for a new one!"
-      : `Today's trip is ${t.region}. Pick it up where you left off!`
-    : "Pick one region for today's trip. You only get one trip a day!";
+      ? `You've finished today's ${store.mode === "flag" ? "flag " : ""}trip. Come back tomorrow for a new one!`
+      : `Today's ${store.mode === "flag" ? "flag " : ""}trip is ${t.region}. Pick it up where you left off!`
+    : `Pick one region for today's ${store.mode === "flag" ? "flag " : ""}trip. You only get one a day!`;
 }
 
 function startTrip(region) {
   const ids = DATA.countries.filter((c) => region === "World" || c.region === region).map((c) => c.id);
-  const rnd = seeded(today() + "|" + region);
+  const rnd = seeded(today() + "|" + region + (store.mode === "flag" ? "|flag" : ""));
   for (let i = ids.length - 1; i > 0; i--) {
     const j = Math.floor(rnd() * (i + 1));
     [ids[i], ids[j]] = [ids[j], ids[i]];
   }
-  store.trip = { day: today(), region, order: ids, idx: 0, results: [], cur: { wrong: [] }, done: false };
+  M().trip = { day: today(), region, order: ids, idx: 0, results: [], cur: { wrong: [] }, carry: {}, done: false };
   save();
 }
 
 // ------------------------------------------------------------------- game
+function setPracticeUI(on) {
+  $("#guess-form").hidden = on;
+  $("#wrong").hidden = on;
+  $("#ptask").hidden = !on;
+  $(".mapwrap").classList.toggle("pick", on);
+  $("#score-label").textContent = on ? "✅" : "Score";
+  if (on) {
+    $("#giveup").hidden = $("#skip").hidden = true;
+    $(".mapwrap").hidden = false;
+    $("#flagwrap").hidden = true;
+    $("#inset").hidden = true;
+  }
+}
+
 function renderGame() {
   show("game");
+  setPracticeUI(false);
   const t = trip();
-  if (!map || map.region !== t.region) {
+  const flag = store.mode === "flag";
+  $(".mapwrap").hidden = flag;
+  $("#flagwrap").hidden = !flag;
+  const key = "trip|" + t.region;
+  if (!flag && (!map || map.key !== key)) {
     map = new GeoMap($("#map"), DATA, t.region);
-    map.region = t.region;
+    map.key = key;
     inset = new GeoMap($("#inset svg"), DATA, t.region);
     inset.ring.style.display = "none";
     for (const d of inset.dots.values()) d.setAttribute("r", 0.18);
     for (const r of t.results) for (const m of [map, inset]) m.setState(r.id, r.gaveUp ? "gaveup" : "got");
   }
-  $("#region-name").textContent = `${REGIONS[t.region].emoji} ${t.region === "World" ? "The Whole World" : t.region}`;
+  $("#region-name").textContent = `${regionTitle(t.region)}${flag ? " · 🚩 Flags" : ""}`;
+  $("#guess").placeholder = flag ? "Whose flag is this?" : "Which country is red?";
   nextCountry();
 }
 
@@ -124,6 +182,23 @@ function nextCountry() {
   const t = trip();
   if (t.idx >= t.order.length) return finish();
   const c = current();
+  // coming back to a country you skipped: bring back its wrong guesses and skips
+  if (t.carry && t.carry[c.id]) {
+    t.cur = t.carry[c.id];
+    delete t.carry[c.id];
+    save();
+  }
+  updateHud();
+  renderWrong();
+  const input = $("#guess");
+  input.value = "";
+  input.disabled = false;
+  if (!matchMedia("(pointer: coarse)").matches) input.focus();
+  if (store.mode === "flag") {
+    $("#big-flag").src = flagUrl(c.id);
+    setFeedback(t.cur.skips ? "This one's back! Whose flag is this?" : "Whose flag is this?", "");
+    return;
+  }
   for (const m of [map, inset]) m.setState(c.id, "target");
   const pt = map.point(c);
   const z = inset.zoomBox(c);
@@ -133,13 +208,7 @@ function nextCountry() {
   const right = (pt.cx - bx) / bw < 0.5, bottom = (pt.cy - by) / bh < 0.5;
   Object.assign($("#inset").style, { left: right ? "auto" : "10px", right: right ? "10px" : "auto", top: bottom ? "auto" : "10px", bottom: bottom ? "10px" : "auto" });
   inset.svg.setAttribute("viewBox", z.box.join(" "));
-  updateHud();
-  renderWrong();
-  setFeedback("Which country is this?", "");
-  const input = $("#guess");
-  input.value = "";
-  input.disabled = false;
-  if (!matchMedia("(pointer: coarse)").matches) input.focus();
+  setFeedback(t.cur.skips ? "This one's back! Which country is this?" : "Which country is this?", "");
 }
 
 function updateHud() {
@@ -148,6 +217,7 @@ function updateHud() {
   $("#bar").style.width = `${(100 * t.idx) / t.order.length}%`;
   $("#score").textContent = totalScore(t);
   $("#giveup").hidden = t.cur.wrong.length < GIVE_UP_AFTER;
+  $("#skip").hidden = t.order.length - t.idx < 2; // nothing to skip to on the last one
 }
 
 function renderWrong() {
@@ -155,7 +225,14 @@ function renderWrong() {
   ul.innerHTML = "";
   for (const w of trip().cur.wrong) {
     const li = document.createElement("li");
-    li.textContent = w;
+    const other = BY_NAME.get(w);
+    if (store.mode === "flag" && other) {
+      const img = document.createElement("img");
+      img.src = flagUrl(other.id);
+      img.alt = "";
+      li.appendChild(img);
+    }
+    li.appendChild(document.createTextNode(w));
     ul.appendChild(li);
   }
 }
@@ -176,6 +253,8 @@ function guess(e) {
   const r = check(raw, c.id, INDEX);
   if (r.kind === "empty") return;
   if (r.kind === "right") return win(false);
+  // some countries share a flag: in flag mode either name counts
+  if (store.mode === "flag" && r.kind === "wrong" && FLAGS[r.id] === FLAGS[c.id]) return win(false);
   if (r.kind === "unknown") {
     sfx.play("unknown");
     shake();
@@ -191,12 +270,17 @@ function guess(e) {
     return;
   }
   t.cur.wrong.push(other.name);
+  addMissed(c.id);
   save();
   sfx.play("wrong");
   shake();
-  map.flash(other.id);
-  inset.flash(other.id);
-  setFeedback(`Nope, that's ${other.name}${map.paths.has(other.id) || map.dots.has(other.id) ? " (flashing orange)" : ""}. Try again!`, "bad");
+  if (store.mode === "flag") {
+    setFeedback(`Nope, it's not ${other.name}. Try again!`, "bad");
+  } else {
+    map.flash(other.id);
+    inset.flash(other.id);
+    setFeedback(`Nope, that's ${other.name}${map.paths.has(other.id) || map.dots.has(other.id) ? " (flashing orange)" : ""}. Try again!`, "bad");
+  }
   renderWrong();
   updateHud();
   hero.sad();
@@ -211,23 +295,44 @@ function shake() {
   f.classList.add("shake");
 }
 
+// Skip: +1 point, and the country goes to the back of the line to come back to.
+function skip() {
+  const t = trip();
+  if (busy || t.order.length - t.idx < 2) return;
+  const c = current();
+  sfx.play("click");
+  t.carry = t.carry || {};
+  t.carry[c.id] = { wrong: t.cur.wrong, skips: (t.cur.skips || 0) + 1 };
+  t.cur = { wrong: [] };
+  t.order.splice(t.idx, 1);
+  t.order.push(c.id);
+  addMissed(c.id);
+  save();
+  if (store.mode === "map") for (const m of [map, inset]) m.setState(c.id, null);
+  hero.sad();
+  nextCountry();
+  setFeedback(`Skipped (+${SKIP_COST}). It'll come back at the end!`, "warn");
+}
+
 function win(gaveUp) {
   const t = trip(), c = current();
   const wrong = t.cur.wrong.length;
   const result = { id: c.id, gaveUp, tries: wrong };
+  if (t.cur.skips) result.skips = t.cur.skips;
   const strokes = pointsFor(result);
   t.results.push(result);
   t.cur = { wrong: [] };
   t.idx++;
   if (t.idx >= t.order.length) t.done = true;
+  if (gaveUp) addMissed(c.id);
   save();
-  for (const m of [map, inset]) m.setState(c.id, gaveUp ? "gaveup" : "got");
+  if (store.mode === "map") for (const m of [map, inset]) m.setState(c.id, gaveUp ? "gaveup" : "got");
   $("#guess").disabled = true;
   updateHud();
   // the reveal card
   const label = gaveUp
     ? "It was…"
-    : wrong === 0
+    : wrong === 0 && !result.skips
       ? "FIRST TRY! 🎯"
       : wrong === 1
         ? "Nice one!"
@@ -235,7 +340,8 @@ function win(gaveUp) {
           ? "Got it!"
           : "Phew, you got it!";
   $("#reveal-label").textContent = label;
-  $("#reveal-label").className = gaveUp ? "sad" : wrong === 0 ? "great" : "";
+  $("#reveal-label").className = gaveUp ? "sad" : wrong === 0 && !result.skips ? "great" : "";
+  $("#reveal-flag").hidden = false;
   $("#reveal-name").textContent = c.name;
   $("#reveal-flag").src = flagUrl(c.id);
   $("#reveal-flag").alt = `Flag of ${c.name}`;
@@ -247,7 +353,7 @@ function win(gaveUp) {
     sfx.play("giveup");
     hero.sad();
   } else {
-    sfx.play(wrong === 0 ? "big" : "fanfare");
+    sfx.play(wrong === 0 && !result.skips ? "big" : "fanfare");
     confetti(wrong === 0 ? 160 : 90);
     hero.cheer();
   }
@@ -259,6 +365,7 @@ function next() {
   sfx.play("click");
   $("#reveal").hidden = true;
   busy = false;
+  if (store.mode === "practice") return renderHome();
   nextCountry();
 }
 
@@ -271,8 +378,9 @@ function finish() {
   const t = trip();
   if (!t.counted) {
     t.counted = true;
-    store.streak = store.lastDone === yesterday() ? store.streak + 1 : store.lastDone === today() ? store.streak : 1;
-    store.lastDone = today();
+    const m = M();
+    m.streak = m.lastDone === yesterday() ? m.streak + 1 : m.lastDone === today() ? m.streak : 1;
+    m.lastDone = today();
     save();
     sfx.play("finish");
     confetti(250);
@@ -283,12 +391,12 @@ function finish() {
 function shareText() {
   const t = trip();
   const score = totalScore(t);
-  const first = t.results.filter((r) => !r.gaveUp && r.tries === 0).length;
+  const first = t.results.filter((r) => !r.gaveUp && r.tries === 0 && !r.skips).length;
   const gave = t.results.filter((r) => r.gaveUp).length;
   const streak = currentStreak();
   const url = location.origin + location.pathname.replace(/index\.html$/, "");
   return [
-    `🌍 Globe Trotter · ${t.region === "World" ? "The Whole World" : t.region} · ${prettyDay(t.day)}`,
+    `🌍 Globe Trotter${store.mode === "flag" ? " 🚩 Flags" : ""} · ${t.region === "World" ? "The Whole World" : t.region} · ${prettyDay(t.day)}`,
     `🧭 Score ${score} for ${t.order.length} countries (0 is perfect)`,
     `🎯 ${first} first try${gave ? ` · 🏳️ ${gave} gave up` : ""}`,
     `${"🔥".repeat(Math.min(streak, 5))} ${streak} day streak`,
@@ -300,9 +408,9 @@ function renderResults() {
   show("results");
   const t = trip();
   const score = totalScore(t);
-  $("#res-region").textContent = `${REGIONS[t.region].emoji} ${t.region === "World" ? "The Whole World" : t.region} · ${prettyDay(t.day)}`;
+  $("#res-region").textContent = `${regionTitle(t.region)}${store.mode === "flag" ? " · 🚩 Flags" : ""} · ${prettyDay(t.day)}`;
   $("#res-score").textContent = score;
-  const first = t.results.filter((r) => !r.gaveUp && r.tries === 0).length;
+  const first = t.results.filter((r) => !r.gaveUp && r.tries === 0 && !r.skips).length;
   const gave = t.results.filter((r) => r.gaveUp).length;
   $("#res-stats").textContent = `${t.order.length} countries · 🎯 ${first} first try · 🏳️ ${gave} gave up`;
   $("#res-streak").textContent = `${"🔥".repeat(Math.min(currentStreak(), 5))} ${currentStreak()} day streak`;
@@ -312,7 +420,7 @@ function renderResults() {
   for (const r of t.results) {
     const c = BY_ID.get(r.id);
     const d = document.createElement("div");
-    d.className = "cell" + (r.gaveUp ? " gaveup" : r.tries === 0 ? " first" : "");
+    d.className = "cell" + (r.gaveUp ? " gaveup" : r.tries === 0 && !r.skips ? " first" : "");
     d.innerHTML = `<img alt="" src="${flagUrl(c.id)}"><span class="n">${c.name}</span><span class="s">${r.gaveUp ? "🏳️ " : ""}${pointsFor(r)}</span>`;
     grid.appendChild(d);
   }
@@ -354,12 +462,155 @@ function tickCountdown() {
 setInterval(() => {
   if (!$("#results").hidden) tickCountdown();
   // a new day began while the page was open
-  if (store.trip && store.trip.day !== today()) {
-    store.trip = null;
+  let changed = false;
+  for (const k of TRIP_MODES) {
+    const m = store.modes[k];
+    if (m.trip && m.trip.day !== today()) (m.trip = null), (changed = true);
+  }
+  if (changed) {
     save();
-    if ($("#reveal").hidden) renderHome();
+    if ($("#reveal").hidden && store.mode !== "practice") renderHome();
   }
 }, 1000);
+
+// --------------------------------------------------------------- practice
+// Every country you missed (a wrong guess, a skip or a give-up) goes on a list. Practice shows its name
+// and flag; you get one click on the map. Right takes it off the list; wrong shows you where it is and
+// sends it to the back of the line. Practice ends when you've got every one right.
+let practiceToken = 0;
+
+function renderPracticeHome() {
+  const box = $("#practice-list");
+  box.innerHTML = "";
+  for (const id of store.missed) {
+    const c = BY_ID.get(id);
+    if (!c) continue;
+    const d = document.createElement("div");
+    d.className = "cell";
+    d.innerHTML = `<img alt="" src="${flagUrl(id)}"><span class="n"></span>`;
+    d.querySelector(".n").textContent = c.name;
+    box.appendChild(d);
+  }
+  const n = store.missed.length;
+  $("#practice-start").hidden = !n;
+  $("#practice-start").textContent = store.practice ? `Keep practicing (${n} left) →` : `Practice ${n} ${n === 1 ? "country" : "countries"} →`;
+  $("#practice-note").textContent = n
+    ? "These are the countries you've missed. Get each one right to clear it off the list!"
+    : "Nothing to practice yet! Countries you miss in Map or Flags mode will show up here.";
+  $("#home-note").textContent = "";
+}
+
+function startPractice() {
+  const missed = new Set(store.missed);
+  const p = store.practice || { queue: [], right: 0 };
+  p.queue = p.queue.filter((id) => missed.has(id));
+  const fresh = store.missed.filter((id) => !p.queue.includes(id));
+  for (let i = fresh.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [fresh[i], fresh[j]] = [fresh[j], fresh[i]];
+  }
+  p.queue.push(...fresh);
+  store.practice = p;
+  save();
+  show("game");
+  setPracticeUI(true);
+  practiceNext();
+}
+
+function practiceNext() {
+  practiceToken++;
+  const p = store.practice;
+  if (!p.queue.length) return practiceDone();
+  const c = BY_ID.get(p.queue[0]);
+  const region = REGIONS[c.region] ? c.region : "World";
+  const key = "practice|" + region;
+  if (!map || map.key !== key) {
+    map = new GeoMap($("#map"), DATA, region);
+    map.key = key;
+  } else for (const id of new Set([...map.paths.keys(), ...map.dots.keys()])) map.setState(id, null);
+  map.ring.style.display = "none";
+  $("#ptask-flag").src = flagUrl(c.id);
+  $("#ptask-name").textContent = c.name;
+  $("#region-name").textContent = `🎯 Practice · ${regionTitle(region)}`;
+  practiceHud();
+  $("#pnext").hidden = true;
+  setFeedback(`Click ${c.name} on the map!`, "");
+  busy = false;
+}
+
+function practiceHud() {
+  const p = store.practice;
+  $("#progress").textContent = `${p.queue.length} left`;
+  $("#score").textContent = p.right;
+  $("#bar").style.width = `${(100 * p.right) / (p.right + p.queue.length || 1)}%`;
+}
+
+// Which country did that click mean? The shape under the pointer, or else the nearest tiny-country dot.
+function pickCountry(e) {
+  const region = map.key.split("|")[1];
+  const inRegion = (id) => id && BY_ID.has(id) && (region === "World" || BY_ID.get(id).region === region);
+  const id = e.target.getAttribute && e.target.getAttribute("data-id");
+  if (inRegion(id)) return id;
+  const pt = new DOMPoint(e.clientX, e.clientY).matrixTransform(map.svg.getScreenCTM().inverse());
+  let best = null, bd = map.box[2] * 0.025;
+  for (const [did, d] of map.dots) {
+    const dist = Math.hypot(d.cx.baseVal.value - pt.x, d.cy.baseVal.value - pt.y);
+    if (dist < bd) (bd = dist), (best = did);
+  }
+  return best;
+}
+
+function practiceClick(e) {
+  if (store.mode !== "practice" || $("#game").hidden || busy || !store.practice) return;
+  sfx.unlock();
+  const id = pickCountry(e);
+  if (!id) return setFeedback("Click on one of the countries!", "warn");
+  const p = store.practice;
+  const c = BY_ID.get(p.queue.shift());
+  busy = true;
+  if (id === c.id) {
+    p.right++;
+    store.missed = store.missed.filter((x) => x !== c.id);
+    save();
+    map.setState(c.id, "got");
+    sfx.play("fanfare");
+    confetti(70);
+    hero.cheer();
+    setFeedback(`Yes! That's ${c.name}! 🎉`, "good");
+    practiceHud();
+    const tok = practiceToken;
+    setTimeout(() => tok === practiceToken && practiceNext(), 1300);
+  } else {
+    p.queue.push(c.id);
+    save();
+    map.flash(id);
+    map.setState(c.id, "target");
+    map.point(c);
+    sfx.play("wrong");
+    hero.sad();
+    setFeedback(`Nope, that's ${BY_ID.get(id).name}. ${c.name} is the red one. It'll come back later!`, "bad");
+    $("#pnext").hidden = false;
+    $("#pnext").focus();
+  }
+}
+
+function practiceDone() {
+  const p = store.practice;
+  store.practice = null;
+  save();
+  sfx.play("finish");
+  confetti(250);
+  hero.cheer();
+  $("#reveal-label").textContent = "All cleared! 🏆";
+  $("#reveal-label").className = "great";
+  $("#reveal-flag").hidden = true;
+  $("#reveal-name").textContent = "You got every one right!";
+  $("#reveal-points").textContent = `${p.right} ${p.right === 1 ? "country" : "countries"} learned`;
+  $("#next").textContent = "Home";
+  $("#reveal").hidden = false;
+  busy = true;
+  setTimeout(() => $("#next").focus(), 50);
+}
 
 // --------------------------------------------------------------- confetti
 const fx = $("#fx");
@@ -444,13 +695,34 @@ async function boot() {
   DATA = d;
   FLAGS = f;
   BY_ID = new Map(DATA.countries.map((c) => [c.id, c]));
+  BY_NAME = new Map(DATA.countries.map((c) => [c.name, c]));
+  store.missed = store.missed.filter((id) => BY_ID.has(id));
   INDEX = buildIndex(DATA.countries);
   $("#guess-form").onsubmit = guess;
   $("#giveup").onclick = () => {
     if (busy) return;
     win(true);
   };
+  $("#skip").onclick = skip;
   $("#next").onclick = next;
+  $("#map").addEventListener("click", practiceClick);
+  $("#pnext").onclick = () => {
+    sfx.play("click");
+    practiceNext();
+  };
+  $("#practice-start").onclick = () => {
+    sfx.unlock();
+    sfx.play("click");
+    startPractice();
+  };
+  for (const b of document.querySelectorAll("#modes button"))
+    b.onclick = () => {
+      sfx.unlock();
+      sfx.play("click");
+      store.mode = b.dataset.mode;
+      save();
+      renderHome();
+    };
   $("#home-btn").onclick = () => {
     sfx.play("click");
     renderHome();
@@ -468,9 +740,13 @@ async function boot() {
     if (!$("#reveal").hidden && (e.key === "Enter" || e.key === " ")) {
       e.preventDefault();
       next();
+    } else if (!$("#pnext").hidden && !$("#game").hidden && e.key === "Enter" && document.activeElement !== $("#pnext")) {
+      e.preventDefault();
+      practiceNext();
     }
   });
-  const t = trip();
+  if (!["map", "flag", "practice"].includes(store.mode)) store.mode = "map";
+  const t = store.mode === "practice" ? null : trip();
   if (t && t.done) renderResults();
   else renderHome();
 }
